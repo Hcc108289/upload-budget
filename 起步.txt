@@ -1,0 +1,4 @@
+上传材料体积检查器 v0.1.1
+完整解压后按 README 启动。Windows 可双击 Start.cmd，Linux 执行 python start.py。
+单份上限填 2 MB，整批上限填 3 MB，从 qa/samples 选入三份虚构示例。
+生成副本后，打开证书第 2 页检查小字和印章；原件不会被覆盖。

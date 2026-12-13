@@ -1,0 +1,111 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>上传材料体积检查器</title>
+<style>
+:root{color-scheme:light;--ink:#182d24;--muted:#50685e;--bg:#f1f5f1;--white:#fff;--line:#dae4dc;--green:#115e48;--amber:#785522;--bad:#852b23}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}main{max-width:760px;margin:auto;padding:clamp(22px,5vw,59px) 16px 62px}h1{font-size:clamp(30px,6vw,49px);line-height:1.12;margin:0 0 19px}h2{font-size:1.19rem;margin:0 0 7px}p{margin:6px 0}.pain{font-size:clamp(17px,2.8vw,21px)}.muted,.how{color:var(--muted);font-size:.9rem}.how strong{color:var(--ink)}.intro{display:grid;gap:12px;margin-bottom:21px}.box{background:var(--white);padding:15px 17px;border:1px solid var(--line);border-radius:11px;margin:12px 0}.limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:13px}.limits label{font-weight:650}.set{display:flex;align-items:center;gap:5px;margin-top:4px}.set input{width:100%;min-width:0;max-width:120px;padding:6px 8px;border:1px solid var(--line);border-radius:7px}.set input,button,select{font:inherit;color:inherit}button,a.button{cursor:pointer;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--ink);font:inherit;text-decoration:none}.main{color:white!important;background:var(--green)!important;border-color:var(--green)!important}a.button{display:inline-block;margin:3px 0}button:disabled{opacity:.5;cursor:wait}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #6589ad;outline-offset:3px}.drop{width:100%;min-height:160px;padding:21px 13px;border:2px dashed #81a99a;border-radius:12px}.drop:hover,.drop.drag{background:#e6f2eb}.drop strong{display:block;font-size:clamp(18px,4vw,25px);line-height:1.2;margin:10px 0 7px}.badge{display:inline-flex;min-height:32px;padding:4px 7px;align-items:center;font-weight:800;color:#fff;background:var(--green);border-radius:6px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.status{min-height:1.5em;color:var(--muted);margin-top:9px;overflow-wrap:anywhere}.bad{color:var(--bad)}.ok{color:var(--green)}.hint{color:var(--amber)}.item{border-top:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}.itemline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.itemline em{font-style:normal;font-variant-numeric:tabular-nums}.preview summary{color:var(--green);cursor:pointer;margin:7px 0}.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.compare figure{margin:0;min-width:0}.compare button{display:block;padding:0;width:100%;border-radius:7px;overflow:hidden}.compare img{width:100%;height:auto;display:block}dialog{max-width:94vw;max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:8px}dialog img{max-width:87vw;max-height:77vh;display:block;margin-top:5px}button.close{float:right}[hidden]{display:none!important}footer{font-size:.86rem;color:var(--muted);margin:16px 0}
+</style><main>
+<header><h1>上传材料体积检查器</h1></header>
+<div class="intro">
+<p class="pain"><strong>报名材料超限，不该把所有文件都压糊。</strong></p>
+<p><strong>这个工具能做什么？</strong>　检查哪份太大、整批是否超限，只给需要缩小的文件做副本。</p>
+<p class="how"><strong>它怎么做？</strong>　先按真实字节核算，再在本机尝试保守压缩。实在压不到就说明，不乱改正文。</p>
+</div>
+<section class="box">
+<div class="limits"><label>单份上限<div class="set"><input id="limitOne" type="number" min=".001" max="1000" step="0.000001" value="2"><span>MB</span></div></label><label>整批上限<div class="set"><input id="limitAll" type="number" min=".001" max="1000" step="0.000001" value="3"><span>MB</span></div></label></div>
+<input id="in" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" hidden>
+<button type="button" id="drop" class="drop"><span class="badge" aria-hidden="true">PDF / JPG</span><strong>拖入文件开始检查</strong><small class="muted">也可点击选择；支持 PDF、JPG、PNG、WebP</small></button>
+<p id="status" role="status" aria-live="polite" class="status"></p>
+</section>
+<section id="review" class="box" hidden><h2>体积检查</h2><p id="total"></p><div id="files"></div><button type="button" id="compress" class="main" hidden>尝试压到限制内</button></section>
+<section id="result" class="box" hidden aria-live="polite"></section>
+<footer>文件只由本机处理，不上传、不覆盖原件。此处采用 1 MB＝1,000,000 字节；如果接收网站的上限有不同定义，请调小一点再检查。</footer>
+<dialog id="zoom"><button class="close" id="close">关闭</button><span id="zoomlabel"></span><img id="big" alt=""></dialog>
+</main><script>
+"use strict";
+const $=s=>document.getElementById(s),token="__TOKEN__",max=32*1024*1024,maxAll=80*1024*1024;
+const E=x=>String(x??"").replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let files=[],busy=false;
+function size(n){return n.toLocaleString('zh-CN')+" 字节"}
+function setStatus(s,err=false){$("status").textContent=s;$("status").classList.toggle("bad",err)}
+// MB are decimal. Shift the decimal string, never floor a binary float.
+function toBytes(raw){
+ const n=Number(raw);
+ if(!Number.isFinite(n)||n<0.001||n>1000)return NaN;
+ const parts=raw.trim().match(/^(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+ if(!parts||!parts[1]&&!parts[2])return NaN;
+ const [_,whole,fraction="",power="0"]=parts;
+ const digits=whole+fraction, end=whole.length+Number(power)+6;
+ if(!Number.isSafeInteger(end)||end<1||end>digits.length+9)return NaN;
+ return Number(digits.slice(0,end).padEnd(end,"0"));
+}
+function getLimits(){
+ const one=toBytes($("limitOne").value),all=toBytes($("limitAll").value);
+ if(!Number.isSafeInteger(one)||!Number.isSafeInteger(all)||one<1000||all<1000||one>1e9||all>1e9)return null;
+ return {per:one,total:all};
+}
+function add(sel){
+ if(busy||!sel.length)return;const list=[...sel];
+ files=[];render();
+ if(list.length>16||list.some(f=>!f.size||f.size>max)||list.reduce((n,f)=>n+f.size,0)>maxAll){setStatus("一次最多 16 份、合计 80 MiB；单份不超过 32 MiB，且不能是空文件。",true);return}
+ if(list.some(f=>!/\.(pdf|jpe?g|png|webp)$/i.test(f.name))){setStatus("请选 PDF、JPG、PNG 或 WebP。",true);return}
+ files=list;render();
+}
+function render(){
+ $("result").hidden=true;$("review").hidden=!files.length;
+ if(!files.length){$("compress").hidden=true;return;}
+ const lim=getLimits();if(!lim){$("compress").hidden=true;setStatus("请填 0.001–1000 MB 内的限制。",true);return}
+ const bytes=files.reduce((n,f)=>n+f.size,0),bad=files.some(f=>f.size>lim.per)||bytes>lim.total;
+ $("total").textContent="共 "+files.length+" 份，"+size(bytes)+(bytes>lim.total?"；总大小超出 "+size(bytes-lim.total)+"。":"；总大小未超限。");
+ $("total").className=bytes>lim.total?"bad":"ok";
+ $("files").innerHTML=files.map(f=>'<div class="item itemline"><strong>'+E(f.name)+'</strong><em class="'+(f.size>lim.per?'bad':'ok')+'">'+size(f.size)+(f.size>lim.per?' · 单份超限':' · 单份达标')+'</em></div>').join('');
+ $("compress").hidden=!bad;
+ setStatus(bad?"发现超限文件。可以生成不覆盖原件的副本。":"全部符合当前体积限制，直接用原件即可。",false);
+}
+for(const ev of ["dragover","dragleave","drop"]){$("drop").addEventListener(ev,e=>{e.preventDefault();$("drop").classList.toggle("drag",ev==="dragover");if(ev==="drop")add(e.dataTransfer.files)})}
+$("drop").onclick=()=>$("in").click();
+$("in").onchange=e=>{const a=[...e.target.files];e.target.value="";add(a);};
+for(const id of ["limitOne","limitAll"])$(id).oninput=render;
+function safeLink(url){return /^\/(?:item\/[a-f0-9]{32}\/\d+|zip\/[a-f0-9]{32})$/.test(url)?url:"#"}
+function thumbnail(x,label){
+ if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x||""))return "";
+ return '<figure><figcaption>'+E(label)+'</figcaption><button class="thumb" type="button" aria-label="放大'+E(label)+'"><img src="'+x+'" alt="'+E(label)+'"></button></figure>';
+}
+function show(out){
+ $("result").hidden=false;const changes=out.files?.filter(x=>x.changed).length??0;
+ if(!out.ok){
+  $("result").innerHTML='<h2 class="bad">没有在保守范围内找到达标副本</h2><p>'+E(out.reason)+'</p><p class="muted">最小候选合计 '+size(out.totalSmallest)+'，这不是已达标的文件。</p>'+
+  (out.files||[]).filter(x=>x.reason||x.smallest<x.before).map(x=>'<div class="item"><strong>'+E(x.name)+'</strong><p>'+size(x.before)+' → '+size(x.smallest)+'（候选）</p><small>'+E(x.reason||"")+'</small></div>').join('');
+  return;
+ }
+ $("result").innerHTML='<h2 class="ok">实际复核：大小达标</h2><p>共 '+out.files.length+' 份，改动 '+changes+' 份，总大小 '+size(out.totalBefore)+' → <strong>'+size(out.totalAfter)+'</strong>。</p><p class="muted">上传前请打开副本检查关键小字。这里只确认文件体积，不保证报名系统通过其他审核。</p>'+
+ out.files.map(x=>'<div class="item"><div class="itemline"><strong>'+E(x.name)+'</strong><em>'+size(x.before)+(x.changed?' → '+size(x.after):' · 原件不变')+'</em></div>'+
+ '<a class="button" download href="'+safeLink(x.download)+'">下载这份</a>'+
+ (x.preview?'<details class="preview"><summary>预览压缩前后'+(x.pages?.length?'（第 '+x.preview.page+' 页）':'')+'</summary><div class="compare">'+thumbnail(x.preview.left,'原件')+thumbnail(x.preview.right,'副本')+'</div></details>':x.previewUnavailable?'<p class="muted">本机无法生成对照图，请打开副本检查。</p>':'')+
+ (x.pages?.length?'<p class="muted">改到的页：'+x.pages.map(Number).join('、')+'</p>':'')+'</div>').join('')+
+ '<a class="button main" download href="'+safeLink(out.zip)+'">下载全部材料 ZIP</a>';
+}
+$("compress").onclick=async()=>{
+ const limits=getLimits();if(!limits||busy||!files.length)return;
+ busy=true;["drop","compress","limitOne","limitAll"].forEach(s=>$(s).disabled=true);$("result").hidden=true;
+ setStatus("正在本机生成候选并复核大小……");
+ try{
+ const meta=new TextEncoder().encode(JSON.stringify({...limits,files:files.map(f=>({name:f.name,size:f.size}))}));
+ const body=new Blob([meta,...files]);
+ const resp=await fetch("/compress",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Budget-Token":token,"X-Manifest-Len":String(meta.byteLength)},body});
+ const out=await resp.json();if(!resp.ok)throw Error(out.error||"未能完成检查。");
+ show(out);setStatus(out.ok?"已复核。请查看结果。":"没有生成虚假的达标副本。");
+ }catch(e){setStatus(String(e.message||e),true);}finally{busy=false;["drop","compress","limitOne","limitAll"].forEach(s=>$(s).disabled=false);}
+};
+$("result").onclick=async e=>{
+ const a=e.target.closest("a[download]");
+ if(a){e.preventDefault();try{
+  const url=safeLink(a.getAttribute("href"));if(url==="#")throw Error("找不到可下载文件。");
+  const rsp=await fetch(url);if(!rsp.ok)throw Error("本地下载失败。");
+  const blob=await rsp.blob(),disp=rsp.headers.get("content-disposition")||"",match=disp.match(/filename[ *]*=.*?UTF-8''([^;]+)/i);
+  const n=match?decodeURIComponent(match[1]):url.startsWith("/zip/")?"达标材料.zip":"材料";
+  const dest=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=dest;link.download=n;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(dest),3000);
+ }catch(ex){setStatus(ex.message,true);}return;}
+ const b=e.target.closest("button.thumb");if(!b)return;const i=b.querySelector("img");$("big").src=i.src;$("big").alt=i.alt;$("zoomlabel").textContent=i.alt;$("zoom").showModal();
+};
+$("close").onclick=()=>$("zoom").close();
+</script></html>
