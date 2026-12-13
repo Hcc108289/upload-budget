@@ -1,0 +1,18 @@
+{
+  "samples/01-演示简历.pdf": {
+    "bytes": 3377,
+    "sha256": "d4287b0ac40cd57b302adf775a5c056a7a20eacd0418a9191103285cedc3bad4"
+  },
+  "samples/02-扫描证书.pdf": {
+    "bytes": 5415943,
+    "sha256": "a2dcda316af6062862ea4312f2217048bf42655f8d0936dc4a1d898e50d86721"
+  },
+  "samples/03-示例证件照.jpg": {
+    "bytes": 110506,
+    "sha256": "06266707b9ac25fbe5f05641d9018273e09edca6e32b54978625c8ecc53897d1"
+  },
+  "edge_cases/04-加密报告.pdf": {
+    "bytes": 4274,
+    "sha256": "d2a1eaa5ba8ac1fc5c8fb017f16cb57050f665228336aa14fbdd61bcc6c2223d"
+  }
+}
